@@ -1,0 +1,12 @@
+network:
+  version: 2
+  renderer: networkd
+  ethernets:
+    {{ ansible_default_ipv4.interface }}:
+      addresses:
+        - {{ new_ip }}/{{ subnet_mask }}
+      gateway4: {{ gateway }}
+      nameservers:
+        addresses:
+          - {{ dns1 }}
+          - {{ dns2 }}

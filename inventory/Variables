@@ -1,0 +1,5 @@
+[all:vars]
+gateway=192.168.171.2
+subnet_mask=24
+dns1=192.168.171.2
+dns2=192.168.171.2

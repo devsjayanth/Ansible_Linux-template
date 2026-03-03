@@ -1,0 +1,124 @@
+---
+#
+# This Play adds automation user and set Hostnames.
+#
+- name: Bootstrap Servers (Fedora/REHL/Debian)
+  hosts: all
+  become: yes  
+  # Process servers in small batches (2 at a time) to prevent network-wide issues if a mistake exists
+  serial: 2
+  # Gather facts but don't fail the entire play if one host is unreachable
+  gather_facts: yes
+  # CRITICAL: These settings control error handling behavior
+  # ignore_unreachable: continues even if a host can't be reached
+  ignore_unreachable: yes
+  # Set max failure percentage before Ansible aborts the entire play
+  # 100% means "never abort, keep going no matter how many hosts fail"
+  max_fail_percentage: 100
+  
+  vars:
+    # The dedicated user for Ansible to use in future playbooks
+    auto_user: "ansible01"
+    user_comment: "Ansible Automation Account"
+    # Path to the PUBLIC key on your local machine (Ansible Controller)
+    pub_key_path: "~/.ssh/id_rsa.pub"
+    
+  tasks:
+    # -------------------------------------------------------------------------
+    # 0. VERIFY HOST IS REACHABLE (Fail gracefully if not)
+    # -------------------------------------------------------------------------
+    - name: Verify host connectivity
+      wait_for_connection:
+        timeout: 10
+      ignore_unreachable: yes
+      ignore_errors: yes
+      register: connection_test
+      
+    - name: Skip unreachable hosts for remaining tasks
+      meta: end_host
+      when: connection_test is failed or connection_test is unreachable
+      
+    # -------------------------------------------------------------------------
+    # 1. OS DETECTION & VARIABLES
+    # -------------------------------------------------------------------------
+    - name: Set admin group for Debian/Ubuntu
+      set_fact:
+        admin_group: "sudo"
+      when: ansible_os_family == "Debian"
+      
+    - name: Set admin group for RHEL/Fedora/CentOS
+      set_fact:
+        admin_group: "wheel"
+      when: ansible_os_family in ["RedHat", "Fedora"]
+
+    # -------------------------------------------------------------------------
+    # 2. HOSTNAME CONFIGURATION
+    # -------------------------------------------------------------------------
+    - name: Set system hostname
+      hostname:
+        # Sets the server's internal hostname to match the name in your inventory file
+        name: "{{ inventory_hostname }}"
+      ignore_unreachable: yes
+      
+    - name: Add hostname to /etc/hosts
+      lineinfile:
+        path: /etc/hosts
+        # Look for the Debian/Ubuntu standard loopback entry for the hostname
+        regexp: '^127\.0\.1\.1'
+        line: "127.0.1.1 {{ inventory_hostname }}"
+        state: present
+      ignore_unreachable: yes
+      # NOTE: This prevents the common "unable to resolve host" warning when using sudo
+      # and ensures the server can resolve its own name without DNS.
+      
+    # -------------------------------------------------------------------------
+    # 3. USER CREATION
+    # -------------------------------------------------------------------------
+    - name: Create the ansible automation user
+      user:
+        name: "{{ auto_user }}"
+        comment: "{{ user_comment }}"
+        shell: /bin/bash
+        # Adds user to the admin group detected in Step 1 (wheel or sudo)
+        groups: "{{ admin_group }}"
+        # 'append: yes' is CRITICAL. Without it, the user is removed from all other groups!
+        append: yes
+        create_home: yes
+        state: present
+      ignore_unreachable: yes
+      
+    # -------------------------------------------------------------------------
+    # 4. ACCESS & SECURITY (SSH + SUDO)
+    # -------------------------------------------------------------------------
+    - name: Deploy SSH Public Key
+      authorized_key:
+        user: "{{ auto_user }}"
+        state: present
+        # 'lookup' reads the key file from your LOCAL Ansible controller machine, not the remote server
+        key: "{{ lookup('file', pub_key_path) }}"
+      ignore_unreachable: yes
+      
+    - name: Configure passwordless sudo
+      copy:
+        # We write to /etc/sudoers.d/ instead of editing /etc/sudoers directly.
+        # This is safer and cleaner (easier to delete later).
+        dest: "/etc/sudoers.d/{{ auto_user }}"
+        content: "{{ auto_user }} ALL=(ALL) NOPASSWD: ALL"
+        owner: root
+        group: root
+        # Mode 0440 (Read only, root only) is a strict requirement for sudoers files.
+        mode: '0440'
+        # SAFETY CHECK: This runs 'visudo -cf' on the temporary file before copying it.
+        # If the syntax is wrong, the task fails and the file is NOT copied.
+        # This prevents you from accidentally breaking sudo and locking yourself out.
+        validate: 'visudo -cf %s'
+      ignore_unreachable: yes
+      
+  handlers:
+    # This runs only if the 'hostname' task reports a change.
+    # It ensures services pick up the new name immediately without a full reboot.
+    - name: Restart systemd-hostnamed
+      service:
+        name: systemd-hostnamed
+        state: restarted
+      ignore_unreachable: yes

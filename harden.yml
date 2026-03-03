@@ -1,0 +1,31 @@
+# =============================================================================
+# Main Playbook: hardening.yml
+# Description: Orchestrates Linux server hardening using modular roles
+# Usage: ansible-playbook hardening.yml
+# =============================================================================
+---
+- name: Linux Server Hardening
+  hosts: all
+  become: yes
+  
+  # Variables that can be overridden in group_vars or host_vars
+  vars:
+    ssh_port: 22
+    allowed_ssh_users: ["ansible01", "adm001"]
+    fail2ban_enabled: true
+    auditd_enabled: true
+    enable_auto_updates: true
+    disable_ipv6: true
+    
+  # Execute roles in sequence for comprehensive hardening
+  roles:
+    - system_updates      # Update packages and security patches
+    - ssh_hardening       # Secure SSH configuration
+    - firewall            # Configure firewall (firewalld/ufw)
+    - fail2ban            # Install and configure fail2ban
+    - audit               # Setup system auditing
+    - kernel_hardening    # Apply sysctl security parameters
+    - password_policy     # Enforce strong password requirements
+    - service_hardening   # Remove/disable unnecessary services
+    - file_permissions    # Set proper permissions on critical files
+    - auto_updates        # Enable automatic security updates

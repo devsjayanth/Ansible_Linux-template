@@ -1,0 +1,48 @@
+# =============================================================================
+# Role: kernel_hardening
+# File: roles/kernel_hardening/tasks/main.yml
+# Description: Apply kernel security parameters via sysctl
+# =============================================================================
+---
+# Create sysctl configuration file for persistent settings
+- name: Create kernel hardening sysctl configuration file
+  copy:
+    dest: /etc/sysctl.d/99-security-hardening.conf
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      # Ansible managed - Security hardening parameters
+      # Disable IP forwarding (not needed unless server is a router)
+      net.ipv4.ip_forward = 0
+      
+      # Disable source packet routing (prevents IP spoofing attacks)
+      net.ipv4.conf.all.accept_source_route = 0
+      net.ipv4.conf.default.accept_source_route = 0
+      
+      # Disable ICMP redirect acceptance (prevents MITM attacks)
+      net.ipv4.conf.all.accept_redirects = 0
+      net.ipv4.conf.default.accept_redirects = 0
+      
+      # Enable TCP SYN cookies (protection against SYN flood attacks)
+      net.ipv4.tcp_syncookies = 1
+      
+      # Log suspicious packets (martian packets)
+      net.ipv4.conf.all.log_martians = 1
+      
+      # Ignore ICMP ping requests (reduces exposure to ping floods)
+      net.ipv4.icmp_echo_ignore_all = 1
+      
+      {% if disable_ipv6 | default(true) %}
+      # Disable IPv6 if not needed (reduces attack surface)
+      net.ipv6.conf.all.disable_ipv6 = 1
+      net.ipv6.conf.default.disable_ipv6 = 1
+      {% endif %}
+  register: sysctl_config
+  tags: kernel
+
+# Apply sysctl settings immediately only if config changed
+- name: Apply sysctl settings from configuration file
+  command: sysctl -p /etc/sysctl.d/99-security-hardening.conf
+  when: sysctl_config.changed
+  tags: kernel

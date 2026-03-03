@@ -1,0 +1,229 @@
+---
+################################################################################
+# ANSIBLE PLAYBOOK: SAFE IP ADDRESS CHANGE
+################################################################################
+# Purpose: Change IP addresses on RedHat/Debian systems without breaking SSH
+# Safety Features:
+#   - Serial execution (one host at a time)
+#   - Graceful handling of unreachable hosts
+#   - OS-specific configuration methods
+#   - Pre-flight connectivity checks
+################################################################################
+
+- name: Change IP Address safely
+  hosts: all
+  gather_facts: yes
+  become: yes
+  
+  # Process one host at a time to prevent network-wide outages
+  serial: 1
+  
+  # Continue playbook execution even if some hosts are unreachable
+  # This prevents one offline host from blocking changes to others
+  ignore_unreachable: yes
+  
+  tasks:
+    # =========================================================================
+    # SECTION 1: PRE-FLIGHT CHECKS
+    # =========================================================================
+    # Verify host connectivity and gather network facts before making changes
+    # Exit gracefully if host is unreachable or facts are incomplete
+    # =========================================================================
+    
+    - name: Check connectivity and facts
+      debug:
+        msg: "Host {{ inventory_hostname }} is unreachable or facts failed. Skipping."
+      # Skip if default IPv4 interface info is missing (indicates connection issues)
+      when: ansible_default_ipv4 is not defined
+    
+    - name: End play for unreachable hosts
+      meta: end_host
+      # Stop processing this host but continue with remaining hosts
+      when: ansible_default_ipv4 is not defined
+    
+    - name: Display change plan
+      debug:
+        msg: "Plan: Change {{ inventory_hostname }} ({{ ansible_default_ipv4.address }}) -> {{ new_ip }}"
+      # Show current and target IP for verification before making changes
+      
+    # =========================================================================
+    # SECTION 2: REDHAT / CENTOS / FEDORA CONFIGURATION
+    # =========================================================================
+    # Uses NetworkManager (nmcli) for network configuration
+    # NetworkManager is the standard network management tool on modern RHEL systems
+    # =========================================================================
+    - name: RedHat Network Configuration
+      block:
+        # ---------------------------------------------------------------------
+        # Ensure NetworkManager is installed and running
+        # ---------------------------------------------------------------------
+        - name: Check if NetworkManager is installed
+          package_facts:
+            manager: auto
+          # Gather list of installed packages to check for NetworkManager
+        
+        - name: Install NetworkManager if absent
+          package:
+            name: NetworkManager
+            state: present
+          # Install NetworkManager if not present (required for nmcli)
+          when: "'NetworkManager' not in ansible_facts.packages"
+        
+        - name: Ensure NetworkManager service is running
+          systemd:
+            name: NetworkManager
+            state: started
+            enabled: yes
+          # Start NetworkManager and enable it to start on boot
+        
+        # ---------------------------------------------------------------------
+        # Check if change is needed (idempotency)
+        # ---------------------------------------------------------------------
+        - name: Check if IP is already correct
+          debug:
+            msg: "IP is already set to {{ new_ip }}. No changes needed."
+          # Skip changes if IP already matches target (idempotent operation)
+          when: ansible_default_ipv4.address == new_ip
+        
+        # ---------------------------------------------------------------------
+        # Get the active connection name for the interface
+        # ---------------------------------------------------------------------
+        - name: Get active connection for the interface
+          shell: |
+            nmcli -t -f GENERAL.CONNECTION device show {{ ansible_default_ipv4.interface }} | cut -d: -f2
+          register: active_connection
+          changed_when: false
+          # Fail if no connection is found or connection is invalid
+          failed_when: active_connection.stdout == "" or active_connection.stdout == "--"
+          # Only run if IP change is needed
+          when: ansible_default_ipv4.address != new_ip
+          # Example output: "System eth0" or "Wired connection 1"
+        
+        # ---------------------------------------------------------------------
+        # Configure the network connection with new IP settings
+        # ---------------------------------------------------------------------
+        - name: Configure network connection with nmcli
+          ansible.builtin.nmcli:
+            conn_name: "{{ active_connection.stdout }}"     # Name of the connection to modify
+            ifname: "{{ ansible_default_ipv4.interface }}"  # Physical interface (e.g., eth0, ens33)
+            type: ethernet                                   # Connection type
+            ip4: "{{ new_ip }}/{{ subnet_mask }}"           # New IP with CIDR notation (e.g., 192.168.1.10/24)
+            gw4: "{{ gateway }}"                            # Default gateway
+            dns4: 
+              - "{{ dns1 }}"                                # Primary DNS server
+              - "{{ dns2 }}"                                # Secondary DNS server
+            method4: manual                                  # Use static IP (not DHCP)
+            autoconnect: yes                                 # Automatically connect on boot
+            state: present                                   # Ensure connection exists
+          when: ansible_default_ipv4.address != new_ip
+          register: nmcli_config
+          # This modifies the connection but doesn't activate it yet
+        
+        # ---------------------------------------------------------------------
+        # Restart the connection to apply changes
+        # ---------------------------------------------------------------------
+        - name: Restart network connection
+          shell: "(sleep 2 && nmcli con down '{{ active_connection.stdout }}' && nmcli con up '{{ active_connection.stdout }}') &"
+          async: 45     # Allow up to 45 seconds for async execution
+          poll: 0       # Don't wait for completion (fire and forget)
+          when: 
+            - ansible_default_ipv4.address != new_ip
+            - nmcli_config.changed
+          # Sleep 2 seconds to allow Ansible to finish, then restart connection
+          # Runs in background to prevent SSH timeout during network restart
+        
+        # ---------------------------------------------------------------------
+        # Update Ansible's connection IP for subsequent tasks
+        # ---------------------------------------------------------------------
+        - name: Update Ansible connection to new IP
+          set_fact:
+            ansible_host: "{{ new_ip }}"
+          when: ansible_default_ipv4.address != new_ip
+          # Update the connection host so Ansible uses the new IP for future tasks
+
+      # Run this entire block only for RedHat-based systems
+      when: 
+        - ansible_os_family is defined 
+        - ansible_os_family == "RedHat"
+    
+    # =========================================================================
+    # SECTION 3: DEBIAN / UBUNTU CONFIGURATION
+    # =========================================================================
+    # Uses Netplan for network configuration (standard on Ubuntu 18.04+)
+    # Netplan is a declarative network configuration tool using YAML
+    # =========================================================================
+    - name: Debian Network Configuration
+      block:
+        # ---------------------------------------------------------------------
+        # Check if change is needed (idempotency)
+        # ---------------------------------------------------------------------
+        - name: Check if IP is already correct
+          debug:
+            msg: "IP is already set to {{ new_ip }}. Skipping."
+          when: ansible_default_ipv4.address == new_ip
+
+        - name: End block if IP is already correct
+          meta: end_host
+          # Exit early if no change needed (idempotent operation)
+          when: ansible_default_ipv4.address == new_ip
+
+        # ---------------------------------------------------------------------
+        # Ensure netplan is installed
+        # ---------------------------------------------------------------------
+        - name: Gather package facts
+          package_facts:
+            manager: auto
+          # Check which packages are installed
+
+        - name: Install netplan.io if absent
+          package:
+            name: netplan.io
+            state: present
+          when: "'netplan.io' not in ansible_facts.packages"
+          # Install netplan if not present (required for network configuration)
+
+        # ---------------------------------------------------------------------
+        # Clean existing netplan configuration
+        # ---------------------------------------------------------------------
+        - name: Remove /etc/netplan folder
+          file:
+            path: /etc/netplan
+            state: absent
+          # Remove old configurations to prevent conflicts
+          # This ensures a clean slate for the new configuration
+
+        - name: Recreate /etc/netplan folder
+          file:
+            path: /etc/netplan
+            state: directory
+            mode: '0755'
+          # Create fresh netplan directory with correct permissions
+
+        # ---------------------------------------------------------------------
+        # Deploy new netplan configuration
+        # ---------------------------------------------------------------------
+        - name: Deploy netplan configuration
+          template:
+            src: netplan.j2
+            dest: /etc/netplan/01-netcfg.yaml
+            mode: '0600'
+          # Use Jinja2 template to generate netplan YAML configuration
+          # Mode 0600 ensures only root can read/write (security best practice)
+          # Template should contain: network version, ethernets, IP, gateway, DNS
+
+        # ---------------------------------------------------------------------
+        # Apply the new network configuration
+        # ---------------------------------------------------------------------
+        - name: Generate and restart network
+          raw: "netplan generate && systemctl restart systemd-networkd &"
+          # netplan generate: Convert YAML config to systemd-networkd format
+          # systemctl restart: Apply the new network configuration
+          # & runs in background to prevent SSH timeout
+
+      # Run this entire block only for Debian-based systems
+      when: 
+        - ansible_os_family is defined
+        - ansible_os_family == "Debian"
+
+################################################################################
+################################################################################

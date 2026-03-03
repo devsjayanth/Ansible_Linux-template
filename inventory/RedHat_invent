@@ -1,0 +1,5 @@
+[RedHat_invent]
+REHL0030 ansible_host=192.168.171.30 new_ip=192.168.171.30
+REHL0040 ansible_host=192.168.171.40 new_ip=192.168.171.40
+REHL0050 ansible_host=192.168.171.50 new_ip=192.168.171.50
+REHL0070 ansible_host=192.168.171.70 new_ip=192.168.171.70

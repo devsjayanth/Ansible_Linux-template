@@ -1,0 +1,49 @@
+# =============================================================================
+# Role: auto_updates
+# File: roles/auto_updates/tasks/main.yml
+# Description: Enable automatic security updates
+# =============================================================================
+---
+# === Automatic updates for Debian-based systems ===
+- name: Install unattended-upgrades package (Debian/Ubuntu)
+  apt:
+    name: unattended-upgrades
+    state: present
+  when: ansible_os_family == "Debian" and enable_auto_updates
+  tags: updates
+
+# Configure automatic security updates for Debian/Ubuntu
+- name: Configure automatic security updates (Debian/Ubuntu)
+  copy:
+    content: |
+      // Enable automatic package list updates daily
+      APT::Periodic::Update-Package-Lists "1";
+      // Download upgradeable packages daily
+      APT::Periodic::Download-Upgradeable-Packages "1";
+      // Clean old packages weekly
+      APT::Periodic::AutocleanInterval "7";
+      // Install security updates automatically daily
+      APT::Periodic::Unattended-Upgrade "1";
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    owner: root
+    group: root
+    mode: '0644'
+  when: ansible_os_family == "Debian" and enable_auto_updates
+  tags: updates
+
+# === Automatic updates for RedHat-based systems ===
+- name: Install dnf-automatic package (Fedora/RHEL)
+  dnf:
+    name: dnf-automatic
+    state: present
+  when: ansible_os_family == "RedHat" and enable_auto_updates
+  tags: updates
+
+# Enable automatic security updates timer for Fedora/RHEL
+- name: Enable automatic security updates timer (Fedora/RHEL)
+  systemd:
+    name: dnf-automatic.timer
+    enabled: yes
+    state: started
+  when: ansible_os_family == "RedHat" and enable_auto_updates
+  tags: updates

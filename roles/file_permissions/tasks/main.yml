@@ -1,0 +1,25 @@
+# =============================================================================
+# Role: file_permissions
+# File: roles/file_permissions/tasks/main.yml
+# Description: Set secure permissions on critical system files
+# =============================================================================
+---
+# Set proper file permissions on critical system files
+- name: Set secure permissions on critical system files
+  file:
+    path: "{{ item.path }}"
+    mode: "{{ item.mode }}"
+    owner: root
+    group: root
+  loop:
+    # User account information - readable by all
+    - { path: '/etc/passwd', mode: '0644' }
+    # Encrypted passwords - no access (root only via sudo)
+    - { path: '/etc/shadow', mode: '0000' }
+    # Group information - readable by all
+    - { path: '/etc/group', mode: '0644' }
+    # Encrypted group passwords - no access
+    - { path: '/etc/gshadow', mode: '0000' }
+    # SSH configuration - root read/write only
+    - { path: '/etc/ssh/sshd_config', mode: '0600' }
+  tags: permissions

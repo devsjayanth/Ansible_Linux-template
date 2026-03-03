@@ -1,0 +1,52 @@
+# =============================================================================
+# Role: service_hardening
+# File: roles/service_hardening/tasks/main.yml
+# Description: Remove unnecessary packages and disable unused services
+# =============================================================================
+---
+# Remove insecure and unnecessary packages from Debian-based systems
+- name: Remove unnecessary and insecure packages (Debian/Ubuntu)
+  apt:
+    name:
+      - telnet              # Unencrypted, use SSH instead
+      - rsh-client          # Insecure remote shell
+      - rsh-redone-client   # Insecure remote shell
+    state: absent
+    purge: true             # Remove configuration files too
+  when: ansible_os_family == "Debian"
+  tags: services
+
+# Remove insecure and unnecessary packages from RedHat-based systems
+- name: Remove unnecessary and insecure packages (Fedora/RHEL)
+  dnf:
+    name:
+      - telnet              # Unencrypted, use SSH instead
+      - rsh                 # Insecure remote shell
+    state: absent
+  when: ansible_os_family == "RedHat"
+  tags: services
+
+# Disable services that are typically not needed on servers
+- name: Check if service exists before disabling
+  systemd:
+    name: "{{ item }}"
+  register: service_status
+  failed_when: false
+  changed_when: false
+  loop:
+    - cups                  # Print service (not needed on servers)
+    - avahi-daemon          # Network service discovery (not needed)
+    - bluetooth             # Bluetooth service (not needed on servers)
+  tags: services
+
+- name: Disable unnecessary services
+  systemd:
+    name: "{{ item.item }}"
+    enabled: false
+    state: stopped
+  loop: "{{ service_status.results }}"
+  when: 
+    - item.status is defined
+    - item.status.LoadState == "loaded"
+  ignore_errors: true       # Continue if service cannot be stopped
+  tags: services

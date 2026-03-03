@@ -1,0 +1,41 @@
+# =============================================================================
+# Role: password_policy
+# File: roles/password_policy/tasks/main.yml
+# Description: Enforce strong password requirements
+# =============================================================================
+---
+# Install password quality checking library for Debian-based systems
+- name: Install password quality library (Debian/Ubuntu)
+  apt:
+    name: libpam-pwquality
+    state: present
+  when: ansible_os_family == "Debian"
+  tags: password
+
+# Install password quality checking library for RedHat-based systems
+- name: Install password quality library (Fedora/RHEL)
+  dnf:
+    name: libpwquality
+    state: present
+  when: ansible_os_family == "RedHat"
+  tags: password
+
+# Configure password complexity requirements
+- name: Configure password quality requirements
+  lineinfile:
+    path: /etc/security/pwquality.conf
+    regexp: "{{ item.regexp }}"
+    line: "{{ item.line }}"
+    backup: yes
+  loop:
+    # Minimum password length of 12 characters
+    - { regexp: '^#?\s*minlen', line: 'minlen = 12' }
+    # Require at least 1 digit
+    - { regexp: '^#?\s*dcredit', line: 'dcredit = -1' }
+    # Require at least 1 uppercase letter
+    - { regexp: '^#?\s*ucredit', line: 'ucredit = -1' }
+    # Require at least 1 lowercase letter
+    - { regexp: '^#?\s*lcredit', line: 'lcredit = -1' }
+    # Require at least 1 special character
+    - { regexp: '^#?\s*ocredit', line: 'ocredit = -1' }
+  tags: password

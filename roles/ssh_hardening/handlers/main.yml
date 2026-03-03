@@ -1,0 +1,10 @@
+# =============================================================================
+# Role: ssh_hardening
+# File: roles/ssh_hardening/handlers/main.yml
+# Description: Handlers for SSH service restart
+# =============================================================================
+---
+- name: Restart SSH service
+  systemd:
+    name: sshd
+    state: restarted

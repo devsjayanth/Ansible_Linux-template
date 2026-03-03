@@ -1,0 +1,66 @@
+# =============================================================================
+# Role: firewall
+# File: roles/firewall/tasks/main.yml
+# Description: Configure firewall based on OS family
+# =============================================================================
+---
+# === Firewall setup for RedHat-based systems (Fedora, RHEL, CentOS) ===
+- name: Install firewalld package (Fedora/RHEL)
+  dnf:
+    name: firewalld
+    state: present
+  when: ansible_os_family == "RedHat"
+  tags: firewall
+
+- name: Enable and start firewalld service (Fedora/RHEL)
+  systemd:
+    name: firewalld
+    enabled: yes             # Start on boot
+    state: started
+  when: ansible_os_family == "RedHat"
+  tags: firewall
+
+# Allow SSH through firewall (required to maintain connectivity)
+- name: Allow SSH service through firewall (Fedora/RHEL)
+  firewalld:
+    service: ssh
+    permanent: true          # Persist across reboots
+    state: enabled
+    immediate: true          # Apply immediately without reload
+  when: ansible_os_family == "RedHat"
+  notify: Reload firewalld
+  tags: firewall
+
+# === Firewall setup for Debian-based systems (Ubuntu, Debian) ===
+- name: Update apt cache (Debian/Ubuntu)
+  apt:
+    update_cache: true
+    cache_valid_time: 3600
+  when: ansible_os_family == "Debian"
+  tags: firewall
+
+- name: Install UFW (Uncomplicated Firewall) (Debian/Ubuntu)
+  apt:
+    name: ufw
+    state: present
+  when: ansible_os_family == "Debian"
+  tags: firewall
+
+# Allow SSH before enabling firewall to prevent lockout
+- name: Allow SSH through UFW (Debian/Ubuntu)
+  ufw:
+    rule: allow
+    port: "{{ ssh_port }}"
+    proto: tcp
+  when: ansible_os_family == "Debian"
+  tags: firewall
+
+# Enable UFW with default deny policy for incoming traffic
+- name: Enable UFW with deny incoming policy (Debian/Ubuntu)
+  ufw:
+    state: enabled
+    policy: deny             # Deny all incoming by default
+    direction: incoming
+  when: ansible_os_family == "Debian"
+  notify: Reload UFW
+  tags: firewall

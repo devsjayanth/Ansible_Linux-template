@@ -1,0 +1,17 @@
+# =============================================================================
+# Role: fail2ban
+# File: roles/fail2ban/templates/jail.local.j2
+# Description: Fail2ban configuration template
+# =============================================================================
+
+# SSH jail configuration
+[sshd]
+enabled = true
+port = {{ ssh_port }}
+filter = sshd
+# Log file location (Debian/Ubuntu uses auth.log, RHEL uses secure)
+logpath = {% if ansible_os_family == "Debian" %}/var/log/auth.log{% else %}/var/log/secure{% endif %}
+
+maxretry = 3              # Ban after 3 failed attempts
+bantime = 3600            # Ban for 1 hour (3600 seconds)
+findtime = 600            # 3 attempts within 10 minutes triggers ban

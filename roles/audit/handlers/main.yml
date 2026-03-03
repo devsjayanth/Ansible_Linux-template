@@ -1,0 +1,10 @@
+# =============================================================================
+# Role: audit
+# File: roles/audit/handlers/main.yml
+# Description: Handlers for auditd service
+# =============================================================================
+---
+- name: Restart auditd
+  systemd:
+    name: auditd
+    state: restarted

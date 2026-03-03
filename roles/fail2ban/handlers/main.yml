@@ -1,0 +1,10 @@
+# =============================================================================
+# Role: fail2ban
+# File: roles/fail2ban/handlers/main.yml
+# Description: Handlers for fail2ban service
+# =============================================================================
+---
+- name: Restart fail2ban service
+  systemd:
+    name: fail2ban
+    state: restarted

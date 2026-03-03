@@ -1,0 +1,24 @@
+# =============================================================================
+# Role: system_updates
+# File: roles/system_updates/tasks/main.yml
+# Description: Update all system packages to latest versions
+# =============================================================================
+---
+# Update Debian-based systems (Ubuntu, Debian, etc.)
+- name: Update package cache and upgrade all packages (Debian/Ubuntu)
+  apt:
+    update_cache: yes        # Refresh package list from repositories
+    upgrade: dist            # Perform distribution upgrade
+    autoremove: yes          # Remove unnecessary packages
+    cache_valid_time: 3600   # Cache valid for 1 hour
+  when: ansible_os_family == "Debian"
+  tags: updates
+
+# Update RedHat-based systems (Fedora, RHEL, CentOS, etc.)
+- name: Update all packages to latest version (Fedora/RHEL)
+  dnf:
+    name: "*"                # Update all packages
+    state: latest
+    update_cache: yes        # Refresh package metadata
+  when: ansible_os_family == "RedHat"
+  tags: updates

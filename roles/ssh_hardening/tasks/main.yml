@@ -1,0 +1,53 @@
+# =============================================================================
+# Role: ssh_hardening
+# File: roles/ssh_hardening/tasks/main.yml
+# Description: Harden SSH service configuration for security
+# =============================================================================
+---
+# Ensure SSH server is installed
+- name: Ensure OpenSSH server is installed
+  package:
+    name: openssh-server
+    state: present
+  tags: ssh
+
+# Apply SSH security hardening configurations
+- name: Apply SSH security hardening settings
+  lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: "{{ item.regexp }}"
+    line: "{{ item.line }}"
+    backup: yes              # Create backup before modification
+    validate: 'sshd -t -f %s' # Validate config before applying
+  loop:
+    # Disable root login - forces use of regular users with sudo
+    - { regexp: '^#?PermitRootLogin', line: 'PermitRootLogin no' }
+    # Disable password authentication - only allow SSH keys
+    - { regexp: '^#?PasswordAuthentication', line: 'PasswordAuthentication no' }
+    # Enable public key authentication
+    - { regexp: '^#?PubkeyAuthentication', line: 'PubkeyAuthentication yes' }
+    # Don't allow empty passwords
+    - { regexp: '^#?PermitEmptyPasswords', line: 'PermitEmptyPasswords no' }
+    # Disable X11 forwarding to reduce attack surface
+    - { regexp: '^#?X11Forwarding', line: 'X11Forwarding no' }
+    # Limit authentication attempts to prevent brute force
+    - { regexp: '^#?MaxAuthTries', line: 'MaxAuthTries 3' }
+    # Use SSH protocol 2 only (more secure)
+    - { regexp: '^#?Protocol', line: 'Protocol 2' }
+    # Send keepalive message every 5 minutes
+    - { regexp: '^#?ClientAliveInterval', line: 'ClientAliveInterval 300' }
+    # Disconnect after 2 missed keepalive messages (10 min total)
+    - { regexp: '^#?ClientAliveCountMax', line: 'ClientAliveCountMax 2' }
+  notify: Restart SSH service
+  tags: ssh
+
+# Restrict SSH access to specific users only
+- name: Restrict SSH access to allowed users only
+  lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: '^AllowUsers'
+    line: "AllowUsers {{ allowed_ssh_users | join(' ') }}"
+    backup: yes
+    validate: 'sshd -t -f %s'
+  notify: Restart SSH service
+  tags: ssh

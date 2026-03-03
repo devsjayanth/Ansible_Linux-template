@@ -1,0 +1,52 @@
+# =============================================================================
+# Role: fail2ban
+# File: roles/fail2ban/tasks/main.yml
+# Description: Install and configure fail2ban intrusion prevention
+# =============================================================================
+---
+- name: Fail2ban Installation and Configuration
+  block:
+    # 1. Enable EPEL repository (RHEL/CentOS only - fail2ban not in default repos)
+    # Note: Fedora doesn't need EPEL, skip if not available
+    - name: Enable EPEL repository (RHEL/CentOS only)
+      dnf:
+        name: epel-release
+        state: present
+      when: 
+        - ansible_os_family == "RedHat"
+        - ansible_distribution in ["RedHat", "CentOS", "Rocky", "AlmaLinux"]
+      ignore_errors: true  # Continue if EPEL not needed (e.g., Fedora)
+
+    # 2. Install fail2ban using generic package module (works for apt and dnf)
+    - name: Install fail2ban package
+      package:
+        name: fail2ban
+        state: present
+      register: fail2ban_install
+
+    # 3. Create fail2ban jail configuration for SSH protection
+    - name: Create fail2ban jail configuration
+      template:
+        src: jail.local.j2
+        dest: /etc/fail2ban/jail.local
+        owner: root
+        group: root
+        mode: '0644'
+      register: fail2ban_config
+      notify: Restart fail2ban service
+
+    # 4. Enable fail2ban service to start on boot
+    - name: Enable fail2ban service
+      systemd:
+        name: fail2ban
+        enabled: true
+
+    # 5. Start fail2ban only if just installed or config changed
+    - name: Start fail2ban service
+      systemd:
+        name: fail2ban
+        state: started
+      when: fail2ban_install.changed or fail2ban_config.changed
+
+  when: fail2ban_enabled | default(true)
+  tags: fail2ban

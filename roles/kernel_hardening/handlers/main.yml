@@ -1,0 +1,15 @@
+# =============================================================================
+# Role: kernel_hardening
+# File: roles/kernel_hardening/handlers/main.yml
+# Description: Handlers for kernel parameter changes
+# =============================================================================
+---
+# Note: Most sysctl parameters take effect immediately via 'sysctl -p'
+# Network-related services don't typically need restart for sysctl changes
+# These handlers are here for completeness but may not be triggered
+
+- name: Restart networking
+  systemd:
+    name: "{{ 'NetworkManager' if ansible_distribution in ['Fedora', 'CentOS', 'RedHat'] else 'networking' }}"
+    state: restarted
+  ignore_errors: true  # Service name varies by distro

@@ -1,0 +1,4 @@
+[Debian_invent]
+Deb0031 ansible_host=192.168.171.31 new_ip=192.168.171.31
+Deb0041 ansible_host=192.168.171.41 new_ip=192.168.171.41
+Deb0051 ansible_host=192.168.171.51 new_ip=192.168.171.51

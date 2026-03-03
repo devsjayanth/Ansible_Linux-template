@@ -1,0 +1,14 @@
+# =============================================================================
+# Role: firewall
+# File: roles/firewall/handlers/main.yml
+# Description: Handlers for firewall service
+# =============================================================================
+---
+- name: Reload firewalld
+  command: firewall-cmd --reload
+  when: ansible_os_family == "RedHat"
+
+- name: Reload UFW
+  ufw:
+    state: reloaded
+  when: ansible_os_family == "Debian"

@@ -1,0 +1,35 @@
+# =============================================================================
+# Role: audit
+# File: roles/audit/tasks/main.yml
+# Description: Setup system auditing with auditd
+# =============================================================================
+---
+# Install audit daemon for system activity logging
+# Package name differs: 'auditd' on Debian/Ubuntu, 'audit' on RHEL/Fedora
+- name: Install auditd package (Debian/Ubuntu)
+  apt:
+    name: auditd
+    state: present
+    update_cache: true
+  when: 
+    - ansible_os_family == "Debian"
+    - auditd_enabled | default(true)
+  tags: audit
+
+- name: Install auditd package (Fedora/RHEL)
+  dnf:
+    name: audit
+    state: present
+  when: 
+    - ansible_os_family == "RedHat"
+    - auditd_enabled | default(true)
+  tags: audit
+
+# Enable and start audit daemon
+- name: Enable and start auditd service
+  systemd:
+    name: auditd
+    enabled: true
+    state: started
+  when: auditd_enabled | default(true)
+  tags: audit
